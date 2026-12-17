@@ -1,7 +1,6 @@
 {
   "name": "phoenix-launcher",
-  "version": "1.4.7-rc.3",
-  "description": "Phoenix Launcher — Arma 3 Star Wars RP",
+  "version": "1.4.7-rc.4,"description": "Phoenix Launcher — Arma 3 Star Wars RP",
   "author": "Ima Gun Di",
   "license": "MIT",
   "main": "electron/main.cjs",
