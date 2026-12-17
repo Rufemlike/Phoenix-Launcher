@@ -1,13 +1,31 @@
 import { IconAlert, IconCheck, IconDownload, IconMods, IconPlay } from './Icons';
 
-export default function LaunchDock({ launch, modSummary, modsChecking, syncing, pathsValid, onPlay, onCancel, onOpenMods, onOpenSettings }) {
+export default function LaunchDock({
+  launch,
+  modSummary,
+  modsChecking,
+  syncing,
+  pathsValid,
+  gameDownload,
+  onPauseGameDownload,
+  onResumeGameDownload,
+  onPlay,
+  onCancel,
+  onOpenMods,
+  onOpenSettings,
+}) {
   const busy = launch.phase === 'preparing';
   const running = launch.phase === 'running';
+  const gd = gameDownload || {};
+  const gdActive = gd.phase === 'downloading' || gd.phase === 'paused' || gd.phase === 'extracting';
 
   let modsLine = 'Проверка модов…';
   let modsState = 'is-wait';
-  if (!pathsValid) {
-    modsLine = 'Укажите путь к Arma 3';
+  if (gdActive) {
+    modsLine = gd.phase === 'paused' ? `Пауза · ${gd.percent || 0}%` : `Загрузка Arma 3 · ${gd.percent || 0}%`;
+    modsState = gd.phase === 'paused' ? 'is-warn' : 'is-wait';
+  } else if (!pathsValid) {
+    modsLine = 'Скачать или указать Arma 3';
     modsState = 'is-bad';
   } else if (modSummary && !modsChecking) {
     if (modSummary.missing) {
@@ -38,16 +56,28 @@ export default function LaunchDock({ launch, modSummary, modsChecking, syncing, 
 
       <div className="dock-progress">
         <div className="dock-message">
-          <span className={launch.phase === 'error' ? 'txt-bad' : ''}>{launch.message}</span>
-          {busy && <em>{Math.round(launch.percent)}%</em>}
+          <span className={launch.phase === 'error' || gd.phase === 'error' ? 'txt-bad' : ''}>
+            {gdActive ? gd.message : launch.message}
+          </span>
+          {(busy || gdActive) && <em>{Math.round(gdActive ? gd.percent || 0 : launch.percent)}%</em>}
           {busy && (
             <button type="button" className="btn btn-link dock-cancel" onClick={onCancel}>
               Отмена
             </button>
           )}
+          {!busy && gd.phase === 'downloading' && (
+            <button type="button" className="btn btn-link dock-cancel" onClick={onPauseGameDownload}>
+              Пауза
+            </button>
+          )}
+          {!busy && gd.phase === 'paused' && (
+            <button type="button" className="btn btn-link dock-cancel" onClick={onResumeGameDownload}>
+              Продолжить
+            </button>
+          )}
         </div>
         <div className="progress">
-          <span style={{ width: `${busy || running ? launch.percent : 0}%` }} />
+          <span style={{ width: `${gdActive ? gd.percent || 0 : busy || running ? launch.percent : 0}%` }} />
         </div>
       </div>
 

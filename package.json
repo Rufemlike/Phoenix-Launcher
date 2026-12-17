@@ -37,6 +37,10 @@
       {
         "from": "native/steam_workshop.exe",
         "to": "steam_workshop.exe"
+      },
+      {
+        "from": "node_modules/7zip-bin/win/x64/7za.exe",
+        "to": "7za.exe"
       }
     ],
     "asar": true,

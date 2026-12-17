@@ -90,4 +90,12 @@ window.phoenix = {
   minimize() {}, close() {},
   onServers: noop, onLaunchProgress: noop, onLaunchRunning: noop, onLaunchReset: noop, onAccount: noop, onPairStatus: noop,
   onNetCheck: noop, netCheckGet: async () => null, netCheckRun: async () => null, netCheckOpen: async () => ({ ok: true }),
+  onSettingsUpdated: noop,
+  gameDownloadState: async () => ({ phase: 'idle', targetDir: '', percent: 0, downloadedBytes: 0, totalBytes: 0 }),
+  gameDownloadPickDir: async () => ({ canceled: false, dir: 'C:/Games/Arma 3' }),
+  gameDownloadStart: async () => ({ ok: true }),
+  gameDownloadPause: async () => ({ ok: true }),
+  gameDownloadResume: async () => ({ ok: true }),
+  gameDownloadCancel: async () => ({ ok: true }),
+  onGameDownload: noop,
 };

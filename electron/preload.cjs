@@ -49,4 +49,12 @@ contextBridge.exposeInMainWorld('phoenix', {
   netCheckRun: (opts) => ipcRenderer.invoke('netcheck-run', opts),
   netCheckOpen: () => ipcRenderer.invoke('netcheck-open'),
   onNetCheck: (cb) => on('netcheck-update', cb),
+  onSettingsUpdated: (cb) => on('settings-updated', cb),
+  gameDownloadState: () => ipcRenderer.invoke('game-download-state'),
+  gameDownloadPickDir: () => ipcRenderer.invoke('game-download-pick-dir'),
+  gameDownloadStart: (dir) => ipcRenderer.invoke('game-download-start', dir),
+  gameDownloadPause: () => ipcRenderer.invoke('game-download-pause'),
+  gameDownloadResume: () => ipcRenderer.invoke('game-download-resume'),
+  gameDownloadCancel: () => ipcRenderer.invoke('game-download-cancel'),
+  onGameDownload: (cb) => on('game-download-progress', cb),
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { IconFolder, IconRefresh } from './Icons';
+import { IconDownload, IconFolder, IconRefresh } from './Icons';
 import NetCheckPanel from './NetCheckPanel';
 
 const SCREEN_MODES = [
@@ -69,11 +69,35 @@ export function updateText(u) {
   }
 }
 
-export default function SettingsView({ api, settings, onSave, onApplySettings, update }) {
+function formatGb(bytes) {
+  if (!bytes) return '0.0';
+  return (bytes / 1073741824).toFixed(2);
+}
+
+function formatSpeed(bps) {
+  if (!bps) return '';
+  const mb = bps / (1024 * 1024);
+  return mb >= 1 ? `${mb.toFixed(1)} МБ/с` : `${Math.round(bps / 1024)} КБ/с`;
+}
+
+function formatEta(sec) {
+  if (!sec || sec <= 0) return '';
+  if (sec < 60) return `~${sec} с`;
+  const m = Math.floor(sec / 60);
+  if (m < 60) return `~${m} мин`;
+  const h = Math.floor(m / 60);
+  return `~${h} ч ${m % 60} м`;
+}
+
+export default function SettingsView({ api, settings, onSave, onApplySettings, update, gameDownload }) {
   const [extraArgs, setExtraArgs] = useState(settings.extraLaunchArgs || '');
   const [pathMsg, setPathMsg] = useState('');
+  const [installDir, setInstallDir] = useState(gameDownload?.targetDir || '');
 
   useEffect(() => setExtraArgs(settings.extraLaunchArgs || ''), [settings.extraLaunchArgs]);
+  useEffect(() => {
+    if (gameDownload?.targetDir) setInstallDir(gameDownload.targetDir);
+  }, [gameDownload?.targetDir]);
 
   const set = (patch) => onSave(patch);
 
@@ -95,6 +119,25 @@ export default function SettingsView({ api, settings, onSave, onApplySettings, u
   const pickWorkshop = async () => {
     const res = await api.pickWorkshopFolder();
     if (res.success) onApplySettings(res.settings);
+  };
+
+  const gd = gameDownload || { phase: 'idle' };
+  const gdActive = gd.phase === 'downloading' || gd.phase === 'paused' || gd.phase === 'extracting';
+
+  const pickInstallDir = async () => {
+    const res = await api.gameDownloadPickDir?.();
+    if (res && !res.canceled && res.dir) {
+      setInstallDir(res.dir);
+      return res.dir;
+    }
+    return '';
+  };
+
+  const startGameDownload = async () => {
+    let dir = installDir;
+    if (!dir) dir = await pickInstallDir();
+    if (!dir) return;
+    await api.gameDownloadStart?.(dir);
   };
 
   const p = settings.paths || {};
@@ -134,6 +177,86 @@ export default function SettingsView({ api, settings, onSave, onApplySettings, u
               {pathMsg || (settings.pathsValid ? 'Пути в порядке' : settings.pathErrors?.[0])}
             </span>
           </div>
+
+          {(!settings.pathsValid || gdActive || gd.phase === 'error') && (
+            <div className="game-download-box">
+              <div className="game-download-head">
+                <div>
+                  <b>Нет лицензии Arma 3?</b>
+                  <small>Скачайте готовую сборку игры с Google Drive (с паузой и докачкой).</small>
+                </div>
+              </div>
+
+              {!gdActive && (
+                <div className="path-row">
+                  <span>Папка</span>
+                  <code title={installDir}>{installDir || 'не выбрана'}</code>
+                  <button type="button" className="icon-btn" onClick={pickInstallDir} title="Выбрать папку установки">
+                    <IconFolder size={15} />
+                  </button>
+                </div>
+              )}
+
+              {(gdActive || gd.phase === 'error') && (
+                <div className="game-download-progress">
+                  <div className="game-download-meta">
+                    <span className={gd.phase === 'error' ? 'txt-bad' : ''}>{gd.message || gd.error}</span>
+                    <em>
+                      {gd.totalBytes > 0 ? `${formatGb(gd.downloadedBytes)} / ${formatGb(gd.totalBytes)} ГБ` : `${gd.percent || 0}%`}
+                      {gd.speedBytesPerSec > 0 ? ` · ${formatSpeed(gd.speedBytesPerSec)}` : ''}
+                      {gd.etaSeconds > 0 ? ` · ${formatEta(gd.etaSeconds)}` : ''}
+                    </em>
+                  </div>
+                  <div className="progress">
+                    <span style={{ width: `${gd.percent || 0}%` }} />
+                  </div>
+                </div>
+              )}
+
+              <div className="game-download-actions">
+                {gd.phase === 'idle' && (
+                  <button type="button" className="btn btn-fire" onClick={startGameDownload}>
+                    <IconDownload size={15} /> Скачать Arma 3
+                  </button>
+                )}
+                {gd.phase === 'downloading' && (
+                  <>
+                    <button type="button" className="btn btn-ghost" onClick={() => api.gameDownloadPause?.()}>
+                      Пауза
+                    </button>
+                    <button type="button" className="btn btn-link" onClick={() => api.gameDownloadCancel?.()}>
+                      Отменить
+                    </button>
+                  </>
+                )}
+                {gd.phase === 'paused' && (
+                  <>
+                    <button type="button" className="btn btn-fire" onClick={() => api.gameDownloadResume?.()}>
+                      Продолжить
+                    </button>
+                    <button type="button" className="btn btn-link" onClick={() => api.gameDownloadCancel?.()}>
+                      Отменить
+                    </button>
+                  </>
+                )}
+                {gd.phase === 'extracting' && (
+                  <button type="button" className="btn btn-link" onClick={() => api.gameDownloadCancel?.()}>
+                    Отменить
+                  </button>
+                )}
+                {gd.phase === 'error' && (
+                  <>
+                    <button type="button" className="btn btn-fire" onClick={() => (gd.targetDir ? api.gameDownloadResume?.() : startGameDownload())}>
+                      Повторить
+                    </button>
+                    <button type="button" className="btn btn-link" onClick={() => api.gameDownloadCancel?.()}>
+                      Сбросить
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="field">
             <span>Профиль Arma</span>
