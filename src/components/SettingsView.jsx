@@ -183,7 +183,7 @@ export default function SettingsView({ api, settings, onSave, onApplySettings, u
               <div className="game-download-head">
                 <div>
                   <b>Нет лицензии Arma 3?</b>
-                  <small>Скачайте готовую сборку игры с Google Drive (с паузой и докачкой).</small>
+                  <small>Скачайте готовую сборку игры с Google Drive.</small>
                 </div>
               </div>
 

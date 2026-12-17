@@ -207,20 +207,16 @@ async function tsConnectViaQuery(url, timeoutMs = 3000) {
 // onStep(message) - текст для полосы запуска. { ok, state: 'connected'|'already'|'timeout'|'no_query'|'not_found'|'launch_failed', detail? }
 async function ensureTeamSpeak(url, { timeoutMs = 90000, onStep = () => {} } = {}) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  if ((await tsConnectedCount()) > 0) return { ok: true, state: 'already' };
   if ((await tsConnectedCount(1500)) > 0) return { ok: true, state: 'already' };
   onStep('Запуск TeamSpeak...');
   // Если клиент уже запущен (например, вручную), пробуем подключиться через ClientQuery без перезапуска exe
   let res = (await tsConnectViaQuery(url)) ? { ok: true, method: 'clientquery' } : await connectTeamSpeak(url);
-  const res = await connectTeamSpeak(url);
   if (!res.ok) return { ok: false, state: res.error === 'not_found' ? 'not_found' : 'launch_failed', detail: res.detail };
   const t0 = Date.now();
   let seenQuery = false;
   let queryConnectSent = res.method === 'clientquery';
   let lastConnectAt = res.method === 'clientquery' ? t0 : 0;
   while (Date.now() - t0 < timeoutMs) {
-    await sleep(1500);
-    const n = await tsConnectedCount();
     await sleep(800);
     const n = await tsConnectedCount(1500);
     if (n !== null) {
@@ -229,6 +225,7 @@ async function ensureTeamSpeak(url, { timeoutMs = 90000, onStep = () => {} } = {
       if (!queryConnectSent && res.method === 'openPath') {
         queryConnectSent = true;
         await tsConnectViaQuery(url);
+      }
       if ((res.method === 'openPath' || res.method === 'clientquery') && Date.now() - lastConnectAt > 6000) {
         lastConnectAt = Date.now();
         await tsConnectViaQuery(url, 1500);

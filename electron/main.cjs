@@ -146,7 +146,14 @@ function buildPathPayload({ armaExe, steamPath, workshopDir, acfPath, libraries 
   return { armaExe, steamPath, workshopDir, acfPath, libraries, pathsValid: validation.valid, pathErrors: validation.errors };
 }
 
+let ignoreExistingGame = process.env.PHX_FORCE_NO_GAME === '1';
+
 async function ensurePaths(force = false) {
+  if (ignoreExistingGame) {
+    cachedPaths = buildPathPayload({ armaExe: '', steamPath: '', workshopDir: '', acfPath: '', libraries: [] });
+    pathsResolvedAt = Date.now();
+    return cachedPaths;
+  }
   if (!force && cachedPaths && Date.now() - pathsResolvedAt < 60000) return cachedPaths;
   const resolved = await arma.autoResolvePaths({
     armaExe: store.get('armaExe'),
@@ -367,6 +374,7 @@ app.whenReady().then(async () => {
     store,
     onProgress: (s) => send('game-download-progress', s),
     onComplete: async ({ armaExe, workshopDir, steamPath }) => {
+      ignoreExistingGame = false;
       store.set('armaExe', armaExe);
       store.set('workshopDir', workshopDir);
       store.set('steamPath', steamPath);
