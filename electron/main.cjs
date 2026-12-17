@@ -489,7 +489,26 @@ ipcMain.handle('launch', async (event, { serverId = null, profileName = '' } = {
       signal.throwIfAborted();
       progress(2, 'Запуск TeamSpeak...');
       const ts = await ensureTeamSpeak(LINKS.teamspeak, { onStep: (m) => progress(3, m) });
-      if (ts.ok) progress(5, 'TeamSpeak подключён');
+      if (ts.ok) {
+        progress(5, 'TeamSpeak подключён');
+      } else {
+        console.warn('[ts3] Не удалось подключиться к TeamSpeak:', ts.state, ts.detail || '');
+        const msg = ts.state === 'not_found'
+          ? 'TeamSpeak 3 не найден — запуск игры без TS3'
+          : ts.state === 'launch_failed'
+            ? 'Ошибка запуска TeamSpeak 3 — запуск игры без TS3'
+            : 'TeamSpeak 3 не ответил — запуск игры';
+        progress(5, msg);
+        if (ts.state === 'launch_failed' && mainWindow && !mainWindow.isDestroyed()) {
+          dialog.showMessageBox(mainWindow, {
+            type: 'warning',
+            title: 'TeamSpeak 3',
+            message: 'Не удалось запустить TeamSpeak 3 (игра запускается без него)',
+            detail: `${ts.detail || ''}\n\nПроверьте ассоциацию ts3server:// в реестре Windows или переустановите TeamSpeak 3.`.trim(),
+            buttons: ['OK'],
+          }).catch(() => {});
+        }
+      }
     }
     signal.throwIfAborted();
     // помощник Steam-билета (вход через Discord) держит сессию Steam как Arma 3 - закрыть до запуска игры
@@ -633,8 +652,19 @@ async function checkTfarPlugin() {
 
 // TeamSpeak 3 сразу на сервере Phoenix; нет клиента - предложить скачать (askIfMissing)
 async function tsConnect(askIfMissing = true) {
-  const res = connectTeamSpeak(LINKS.teamspeak);
+  const res = await connectTeamSpeak(LINKS.teamspeak);
   if (res.ok || !askIfMissing) return res;
+  if (res.error !== 'not_found') {
+    console.error('[ts3] Ошибка запуска TeamSpeak:', res.detail || res.error);
+    await dialog.showMessageBox(mainWindow, {
+      type: 'error',
+      title: 'TeamSpeak 3',
+      message: 'Не удалось запустить TeamSpeak 3',
+      detail: `${res.detail || res.error}\n\nПроверьте ассоциацию ts3server:// в реестре Windows или переустановите TeamSpeak 3.`.trim(),
+      buttons: ['OK'],
+    });
+    return res;
+  }
   const r = await dialog.showMessageBox(mainWindow, {
     type: 'warning',
     title: 'TeamSpeak 3',

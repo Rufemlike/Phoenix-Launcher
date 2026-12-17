@@ -31,8 +31,8 @@ module.exports = {
   LINKS: {
     discord: 'https://discord.gg/5FgEANx7Yu',
     // TeamSpeak Phoenix (TFAR): клиент TS3 открывается сразу на сервере
-    teamspeak: 'ts3server://51.83.138.244?port=8465',
-    teamspeakHost: '51.83.138.244:8465',
+    teamspeak: 'ts3server://185.104.249.127?port=10026&password=190',
+    teamspeakHost: '185.104.249.127:10026',
     workshopMod: 'https://steamcommunity.com/sharedfiles/filedetails/?id=3821631465',
   },
 };
