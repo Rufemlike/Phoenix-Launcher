@@ -17,6 +17,7 @@ const { createUpdater } = require('./updater.cjs');
 const { createNetCheck, NETCHECK_URL } = require('./netcheck.cjs');
 const { SERVERS, LINKS } = require('./phx-config.cjs');
 const { connectTeamSpeak, ensureTeamSpeak, ensureTfarPlugin, ts3Running } = require('./teamspeak.cjs');
+const { createGameDownloader } = require('./game-downloader.cjs');
 
 const APP_VERSION = require('../package.json').version;
 const UPDATE_CHECK_MS = 3600 * 1000;   // раз в час (github.com/.../releases/latest - без лимита API)
@@ -84,6 +85,7 @@ let launchControl = null;
 let syncControl = null;
 let holonet = null;
 let netcheck = null;
+let gameDownloader = null;
 // моды, которые требует сервер (A2S_RULES): { [serverId]: { at, mods: [{ workshopId, name }] } }
 const serverMods = { ...(store.get('serverMods') || {}) };
 const MODS_REFRESH_MS = 5 * 60000;
@@ -361,6 +363,18 @@ app.whenReady().then(async () => {
   require('./phx-api.cjs').configureReserve(() => store.get('reserveProxy') === true);
   holonet = createHoloNet(store, (feed) => send('holonet-update', feed));
   netcheck = createNetCheck({ onUpdate: (s) => send('netcheck-update', s), resolveProxy: (u) => require('electron').session.defaultSession.resolveProxy(u) });
+  gameDownloader = createGameDownloader({
+    store,
+    onProgress: (s) => send('game-download-progress', s),
+    onComplete: async ({ armaExe, workshopDir, steamPath }) => {
+      store.set('armaExe', armaExe);
+      store.set('workshopDir', workshopDir);
+      store.set('steamPath', steamPath);
+      store.set('pathsConfigured', true);
+      await ensurePaths(true);
+      send('settings-updated', settingsPayload());
+    },
+  });
   createWindow();
   mainWindow.webContents.once('did-finish-load', () => {
     startServerPolling();
@@ -398,6 +412,7 @@ app.on('before-quit', () => {
   holonet?.stop();
   launchControl?.abort();
   syncControl?.abort();
+  gameDownloader?.pause();
 });
 
 app.on('window-all-closed', () => {
@@ -756,6 +771,23 @@ ipcMain.handle('reset-preset', () => {
   loadModsList();
   return { success: true, settings: settingsPayload() };
 });
+
+ipcMain.handle('game-download-state', () => gameDownloader?.getState() || { phase: 'idle' });
+ipcMain.handle('game-download-pick-dir', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Выберите папку для установки Arma 3',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (result.canceled || !result.filePaths?.[0]) return { canceled: true };
+  return { canceled: false, dir: result.filePaths[0] };
+});
+ipcMain.handle('game-download-start', (_, targetDir) => {
+  if (!gameDownloader) return { ok: false, error: 'Загрузчик не инициализирован' };
+  return gameDownloader.start(targetDir);
+});
+ipcMain.handle('game-download-pause', () => gameDownloader?.pause() || { ok: false });
+ipcMain.handle('game-download-resume', () => gameDownloader?.resume() || { ok: false });
+ipcMain.handle('game-download-cancel', () => gameDownloader?.cancel() || { ok: false });
 
 ipcMain.on('window-minimize', () => mainWindow?.minimize());
 ipcMain.on('window-close', () => {

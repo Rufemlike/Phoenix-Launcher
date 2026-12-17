@@ -3,6 +3,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const arma = require('./arma.cjs');
 const { runWorkshop, helperAvailable, STATE } = require('./workshop-ugc.cjs');
 const { ensureSteamClient } = require('./steam-workshop.cjs');
+const { syncModsWithSteamCmd } = require('./steamcmd.cjs');
 
 const OFFLINE_FALLBACK = new Set(['no_helper', 'no_dll', 'no_steam', 'not_logged_on', 'init', 'no_ugc', 'spawn']);
 
@@ -31,11 +32,43 @@ function reportDownload(mods, items, onProgress, from, to) {
   onProgress(Math.min(to - 1, Math.round(percent)), `Steam Workshop: установлено ${ready}/${mods.length}${current}`);
 }
 
+async function fallbackSteamCmd(mods, config, onProgress, signal, { from, to }, originalError) {
+  const checkedBefore = await arma.checkMods(mods, config, { force: true });
+  signal?.throwIfAborted();
+  const incompleteBefore = checkedBefore.filter((m) => m.status !== 'ok');
+  if (!incompleteBefore.length) {
+    onProgress(to, `Проверено модов: ${checkedBefore.length} из ${mods.length}`);
+    return { ok: true, checked: checkedBefore };
+  }
+  try {
+    const cmdRes = await syncModsWithSteamCmd(incompleteBefore, config, onProgress, signal, { from, to });
+    signal?.throwIfAborted();
+    const checkedAfter = await arma.checkMods(mods, config, { force: true });
+    const incompleteAfter = checkedAfter.filter((m) => m.status !== 'ok');
+    if (!incompleteAfter.length) {
+      onProgress(to, `SteamCMD: проверено модов ${checkedAfter.length} из ${mods.length}`);
+      return { ok: true, checked: checkedAfter };
+    }
+    const reason = !cmdRes.ok ? cmdRes.error : `${originalError} Не удалось скачать через SteamCMD: ${namesOf(incompleteAfter)}.`;
+    return { ok: false, code: 'steamcmd_failed', error: reason, missing: incompleteAfter };
+  } catch (e) {
+    if (e?.name === 'AbortError' || signal?.aborted) throw e;
+    return { ok: false, code: 'steamcmd_error', error: e?.message || originalError, missing: incompleteBefore };
+  }
+}
+
 async function syncWorkshop(mods, config, onProgress, signal, { from = 10, to = 88 } = {}) {
   if (!mods.length) return { ok: false, error: 'Список модов пуст. Проверьте выбранный пресет.' };
   const armaDir = path.dirname(config.armaExe || '');
   if (!config.armaExe || !helperAvailable(armaDir)) {
-    return { ok: false, code: 'no_helper', error: 'Steam Workshop недоступен. Проверьте путь к Arma 3 и наличие steam_api64.dll в папке игры.' };
+    return fallbackSteamCmd(
+      mods,
+      config,
+      onProgress,
+      signal,
+      { from, to },
+      'Steam Workshop недоступен. Проверьте путь к Arma 3 и наличие steam_api64.dll в папке игры.'
+    );
   }
 
   const allItems = new Map();
@@ -78,6 +111,9 @@ async function syncWorkshop(mods, config, onProgress, signal, { from = 10, to = 
         onProgress(from, 'Очередь Steam остановилась. Даём клиенту применить файлы перед повтором…');
         await sleep(10000, undefined, { signal });
         continue;
+      }
+      if (OFFLINE_FALLBACK.has(result.code)) {
+        return fallbackSteamCmd(mods, config, onProgress, signal, { from, to }, result.error);
       }
       return result;
     }

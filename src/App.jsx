@@ -30,6 +30,7 @@ export default function App() {
   const [reading, setReading] = useState(null); // пост HoloNet, открытый с главной
   const [characters, setCharacters] = useState(null); // персонажи меню Phoenix из профиля Arma
   const [net, setNet] = useState(null); // чекер сети Phoenix
+  const [gameDownload, setGameDownload] = useState(null); // загрузка копии Arma 3 с Google Drive
 
   const refreshMods = useCallback(async (force = false) => {
     const sequence = ++checkSequence.current;
@@ -86,6 +87,7 @@ export default function App() {
       if (s.pathsValid) refreshMods();
       api.getUpdateStatus().then(setUpdate).catch(() => {});
       api.netCheckGet?.().then((n) => n && setNet(n)).catch(() => {});
+      api.gameDownloadState?.().then((d) => d && setGameDownload(d)).catch(() => {});
     })();
     const offs = [
       api.onServers(setServers),
@@ -93,6 +95,12 @@ export default function App() {
       api.onHoloNet((feed) => feed && setHolonet((prev) => ({ ...prev, ...feed, online: true }))),
       api.onUpdateStatus(setUpdate),
       api.onNetCheck?.(setNet),
+      api.onGameDownload?.(setGameDownload),
+      api.onSettingsUpdated?.((next) => {
+        if (!next) return;
+        setSettings(next);
+        if (next.pathsValid) refreshMods(true);
+      }),
       api.onModsSync((p) => { if (p) setSync(p); }),
       api.onLaunchProgress((p) => setLaunch((prev) => ({ ...prev, ...p, phase: 'preparing' }))),
       api.onLaunchRunning(() => setLaunch({ percent: 100, message: 'Игра запущена · удачной службы', phase: 'running' })),
@@ -222,7 +230,7 @@ export default function App() {
         )}
         {view === 'systems' && <SystemsView />}
         {view === 'settings' && (
-          <SettingsView api={api} settings={settings} onSave={saveSettings} onApplySettings={applySettings} update={update} />
+          <SettingsView api={api} settings={settings} onSave={saveSettings} onApplySettings={applySettings} update={update} gameDownload={gameDownload} />
         )}
       </main>
 
@@ -232,6 +240,9 @@ export default function App() {
         modsChecking={modsChecking}
         syncing={Boolean(sync)}
         pathsValid={settings.pathsValid}
+        gameDownload={gameDownload}
+        onPauseGameDownload={() => api.gameDownloadPause?.()}
+        onResumeGameDownload={() => api.gameDownloadResume?.()}
         onPlay={() => startGame(null)}
         onCancel={() => api.launchCancel()}
         onOpenMods={() => setView('mods')}
